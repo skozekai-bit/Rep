@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mechanical Music Box | Deep Clone</title>
+    <style>
+        :root {
+            --bg-color: #e2eadd; --accent: #b8c9a9; --accent-dark: #8da37e;
+            --text-color: #7a8a71; --case-color: #f9fbf7; --window-header: #b8c9a9;
+        }
+
+        body {
+            font-family: "Courier New", Courier, monospace;
+            background-color: var(--bg-color);
+            display: flex; align-items: center; justify-content: center;
+            min-height: 100vh; margin: 0; color: var(--text-color);
+            user-select: none; overflow: hidden;
+        }
+
+        #player-container {
+            width: 340px; background: var(--case-color); border-radius: 12px;
+            box-shadow: 8px 8px 0px rgba(141, 163, 126, 0.2);
+            padding-bottom: 30px; position: relative; border: 2px solid var(--accent-dark);
+            text-align: center;
+        }
+
+        .window-top {
+            width: 100%; height: 32px; background: var(--window-header);
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 2px solid var(--accent-dark);
+        }
+
+        #photo-frame {
+            width: 280px; height: 180px; background: #fff; margin: 25px auto 0;
+            border: 2px dashed var(--accent); border-radius: 6px; overflow: hidden;
+            display: flex; align-items: center; justify-content: center;
+        }
+
+        #image-display { width: 100%; height: 100%; background-size: cover; background-position: center; }
+
+        #waveform { width: 80%; height: 12px; background: #eef3eb; margin: 20px auto; border-radius: 10px; overflow: hidden; }
+        #progress-bar { width: 0%; height: 100%; background: var(--accent-dark); }
+
+        #crank-area { width: 80px; height: 80px; margin: 20px auto; position: relative; touch-action: none; }
+        #handle { width: 100%; height: 100%; transform-origin: center; }
+        .handle-visual { position: absolute; top: 50%; left: 50%; width: 40px; height: 8px; background: var(--accent); border-radius: 10px; }
+        .knob { position: absolute; right: -5px; top: -10px; width: 25px; height: 25px; background: #fff; border: 2px solid var(--accent-dark); border-radius: 50%; }
+
+        #creator-panel {
+            display: none; position: fixed; z-index: 100; background: white; padding: 20px;
+            border: 2px solid var(--accent-dark); border-radius: 12px; width: 300px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.2);
+        }
+
+        input { font-size: 11px; margin-bottom: 10px; width: 100%; }
+        .btn { width: 100%; padding: 10px; margin-top: 10px; cursor: pointer; border: 1px solid var(--accent-dark); background: #fff; }
+        .btn-active { background: var(--accent-dark); color: white; }
+    </style>
+</head>
+<body>
+
+    <div id="player-container">
+        <div class="window-top">
+            <span style="margin-left:10px; color:white; font-size:12px;">mechanical_clone.exe</span>
+            <span id="secret-trigger" style="margin-right:10px; color:white; cursor:pointer;">•••</span>
+        </div>
+        <div id="photo-frame"><div id="image-display"></div></div>
+        <div id="waveform"><div id="progress-bar"></div></div>
+        <div id="crank-area"><div id="handle"><div class="handle-visual"><div class="knob"></div></div></div></div>
+        <p id="status" style="font-size: 10px;">wind clockwise to play</p>
+    </div>
+
+    <div id="creator-panel">
+        <b style="font-size:14px;">Master Cloner</b><br><br>
+        <label style="font-size:10px;">1. Load Music:</label>
+        <input type="file" id="audio-input" accept="audio/*">
+        <label style="font-size:10px;">2. Load Photos:</label>
+        <input type="file" id="image-input" accept="image/*" multiple>
+        <button id="clone-btn" class="btn btn-active">Copy Shareable Clone Link</button>
+        <button onclick="document.getElementById('creator-panel').style.display='none'" class="btn">Close</button>
+    </div>
+
+    <script>
+        const audio = new Audio();
+        let images = [];
+        let rotation = 0, lastAngle = 0, isDragging = false;
+
+        // --- THE CLONE HANDLER ---
+
+        const toBase64 = file => new Promise((res) => {
+            const reader = new FileReader();
+            reader.onload = () => res(reader.result);
+            reader.readAsDataURL(file);
+        });
+
+        // This runs the moment your friend opens the link
+        window.addEventListener('DOMContentLoaded', () => {
+            const hash = window.location.hash.substring(1);
+            if (hash) {
+                try {
+                    document.getElementById('status').innerText = "Cloning assets...";
+                    // Decoding the state from the URL
+                    const decoded = JSON.parse(decodeURIComponent(atob(hash)));
+                    
+                    audio.src = decoded.a;
+                    images = decoded.i;
+                    
+                    // Pre-display first image
+                    if (images.length > 0) {
+                        document.getElementById('image-display').style.backgroundImage = `url(${images[0]})`;
+                    }
+                    
+                    document.getElementById('status').innerText = "Clone Complete. Wind to play.";
+                } catch (e) {
+                    document.getElementById('status').innerText = "Broken clone link.";
+                    console.error("Clone Error:", e);
+                }
+            }
+        });
+
+        document.getElementById('clone-btn').onclick = async () => {
+            const btn = document.getElementById('clone-btn');
+            const aFile = document.getElementById('audio-input').files[0];
+            const iFiles = document.getElementById('image-input').files;
+            
+            if(!aFile || iFiles.length === 0) return alert("Please upload music and photos first!");
+            
+            btn.innerText = "Encoding Clone... (Wait)";
+            btn.disabled = true;
+            
+            try {
+                const aData = await toBase64(aFile);
+                const iData = await Promise.all(Array.from(iFiles).map(f => toBase64(f)));
+                
+                // Pack everything into a single string
+                const stateString = JSON.stringify({ a: aData, i: iData });
+                const encodedState = btoa(encodeURIComponent(stateString));
+                
+                // Construct the final URL
+                const finalLink = window.location.origin + window.location.pathname + "#" + encodedState;
+                
+                // Copy to clipboard
+                await navigator.clipboard.writeText(finalLink);
+                btn.innerText = "CLONE LINK COPIED!";
+                alert("The link is now in your clipboard. Send it to a friend!");
+            } catch (e) {
+                alert("Error: Files might be too large for a single link.");
+                btn.innerText = "Error - Try smaller files";
+            } finally {
+                btn.disabled = false;
+                setTimeout(() => btn.innerText = "Copy Shareable Clone Link", 3000);
+            }
+        };
+
+        // --- PHYSICS & PLAYBACK ---
+
+        function updateUI() {
+            if (!audio.duration || images.length === 0) return;
+            const progress = audio.currentTime / audio.duration;
+            document.getElementById('progress-bar').style.width = (progress * 100) + "%";
+            const idx = Math.floor(progress * images.length);
+            const safeIdx = Math.min(idx, images.length - 1);
+            document.getElementById('image-display').style.backgroundImage = `url(${images[safeIdx]})`;
+        }
+
+        const getAngle = (x, y) => {
+            const rect = document.getElementById('handle').getBoundingClientRect();
+            return Math.atan2(y - (rect.top + rect.height/2), x - (rect.left + rect.width/2));
+        };
+
+        const handleStart = (e) => { 
+            isDragging = true; 
+            const p = e.touches ? e.touches[0] : e;
+            lastAngle = getAngle(p.clientX, p.clientY); 
+        };
+        const handleMove = (e) => {
+            if(!isDragging || !audio.src) return;
+            const p = e.touches ? e.touches[0] : e;
+            const angle = getAngle(p.clientX, p.clientY);
+            let delta = angle - lastAngle;
+            if (delta > Math.PI) delta -= Math.PI * 2;
+            if (delta < -Math.PI) delta += Math.PI * 2;
+            rotation += delta;
+            document.getElementById('handle').style.transform = `rotate(${rotation}rad)`;
+            
+            if(delta > 0) {
+                if(audio.paused) audio.play();
+                audio.playbackRate = Math.min(delta * 15, 2);
+                audio.volume = 1;
+                updateUI();
+            }
+            lastAngle = angle;
+        };
+
+        window.addEventListener('mousedown', handleStart);
+        window.addEventListener('mousemove', handleMove);
+        window.addEventListener('mouseup', () => isDragging = false);
+        window.addEventListener('touchstart', handleStart);
+        window.addEventListener('touchmove', handleMove);
+        window.addEventListener('touchend', () => isDragging = false);
+
+        document.getElementById('secret-trigger').onclick = () => {
+            if(prompt("Enter Code:") === "200908") document.getElementById('creator-panel').style.display = "block";
+        };
+        
+        audio.ontimeupdate = updateUI;
+    </script>
+</body>
+</html>
+
